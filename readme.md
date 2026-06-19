@@ -168,6 +168,6 @@ Fork the repository and open a **Pull Request**.
 
 ## 📜 License
 
-MIT License © 2026 Manpreet Singh
+MIT License © 2026 Hardeep Singh
 
 ---
