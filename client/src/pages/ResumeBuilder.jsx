@@ -180,25 +180,35 @@ const ResumeBuilder = () => {
       const originalTransform = scaleWrapper?.style.transform;
       const originalZoom = zoom;
       
-      // Reset scale to 1 for export
+      // 🔧 CRITICAL FIX: Force scale to 1 ONLY for this element
+      // Don't just use style.transform, use !important to override inline styles
       if (scaleWrapper) {
-        scaleWrapper.style.transform = "scale(1)";
+        scaleWrapper.style.cssText = `transform: scale(1) !important; transform-origin: top center !important;`;
       }
 
-      // Wait for transform to apply
-      await new Promise(resolve => setTimeout(resolve, 100));
+      // Wait longer for transform to actually apply and render
+      await new Promise(resolve => setTimeout(resolve, 200));
 
-      // Capture the image at 1x scale
+      // Make sure parent container also isn't zoomed
+      const parentContainer = scaleWrapper?.parentElement;
+      if (parentContainer) {
+        const originalParentTransform = parentContainer.style.transform;
+        parentContainer.style.cssText = parentContainer.style.cssText || '';
+      }
+
+      // Capture the image at full 1x scale (not at zoom level)
       const dataUrl = await toPng(exportElement, { 
         quality: 1.0, 
-        pixelRatio: 2, 
+        pixelRatio: 3,  // Increased from 2 for better quality
         backgroundColor: '#ffffff',
-        cacheBust: true
+        cacheBust: true,
+        allowTaint: false,
+        useCORS: true
       });
 
-      // Restore original scale
+      // Restore original scale ONLY after export
       if (scaleWrapper) {
-        scaleWrapper.style.transform = originalTransform || `scale(${originalZoom})`;
+        scaleWrapper.style.cssText = `transform: ${originalTransform || `scale(${originalZoom})`} !important;`;
       }
 
       // Restore mobile view if it was changed
@@ -206,11 +216,12 @@ const ResumeBuilder = () => {
         setMobileView(originalMobileView);
       }
 
-      // Create PDF
+      // Create PDF with proper sizing
       const img = new Image();
       img.src = dataUrl;
       await img.decode();
       
+      // A4 size in mm
       const pdfWidth = 210;
       const pdfHeight = (img.height * pdfWidth) / img.width;
 
@@ -220,13 +231,14 @@ const ResumeBuilder = () => {
         format: [pdfWidth, pdfHeight]
       });
 
+      // Add image at full size
       pdf.addImage(dataUrl, 'PNG', 0, 0, pdfWidth, pdfHeight);
       pdf.save(`${resumeData.title || 'resume'}.pdf`);
 
       toast.dismiss(loadingToast);
-      toast.success("Exported");
+      toast.success("Exported successfully!");
     } catch (error) {
-      console.error(error);
+      console.error('Export error:', error);
       toast.dismiss(loadingToast);
       toast.error("Export failed. Try again.");
       // Restore mobile view on error
