@@ -160,17 +160,57 @@ const ResumeBuilder = () => {
     const loadingToast = toast.loading("Exporting...");
 
     try {
-      // Temporarily lock UI/Scroll
-      const originalTransform = element.style.transform;
-      element.style.transform = "scale(1)"; 
+      // FIX: Store original state and temporarily show preview on mobile
+      const wasMobileInEditorView = window.innerWidth < 1024 && mobileView === 'editor';
+      const originalMobileView = mobileView;
+      
+      // Temporarily switch to preview if on mobile editor view
+      if (wasMobileInEditorView) {
+        setMobileView('preview');
+        // Wait for DOM to update
+        await new Promise(resolve => setTimeout(resolve, 300));
+      }
 
-      const dataUrl = await toPng(element, { quality: 1.0, pixelRatio: 2, backgroundColor: '#ffffff' });
+      // Get the element again (it might have changed DOM position)
+      const exportElement = document.getElementById('resume-preview');
+      if (!exportElement) return toast.error("Preview not ready");
 
-      element.style.transform = originalTransform; 
+      // Store original transform
+      const scaleWrapper = exportElement.parentElement;
+      const originalTransform = scaleWrapper?.style.transform;
+      const originalZoom = zoom;
+      
+      // Reset scale to 1 for export
+      if (scaleWrapper) {
+        scaleWrapper.style.transform = "scale(1)";
+      }
 
+      // Wait for transform to apply
+      await new Promise(resolve => setTimeout(resolve, 100));
+
+      // Capture the image at 1x scale
+      const dataUrl = await toPng(exportElement, { 
+        quality: 1.0, 
+        pixelRatio: 2, 
+        backgroundColor: '#ffffff',
+        cacheBust: true
+      });
+
+      // Restore original scale
+      if (scaleWrapper) {
+        scaleWrapper.style.transform = originalTransform || `scale(${originalZoom})`;
+      }
+
+      // Restore mobile view if it was changed
+      if (wasMobileInEditorView) {
+        setMobileView(originalMobileView);
+      }
+
+      // Create PDF
       const img = new Image();
       img.src = dataUrl;
       await img.decode();
+      
       const pdfWidth = 210;
       const pdfHeight = (img.height * pdfWidth) / img.width;
 
@@ -189,6 +229,10 @@ const ResumeBuilder = () => {
       console.error(error);
       toast.dismiss(loadingToast);
       toast.error("Export failed. Try again.");
+      // Restore mobile view on error
+      if (window.innerWidth < 1024) {
+        setMobileView('editor');
+      }
     }
   };
 
